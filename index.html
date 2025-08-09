@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Shark Chase — 상어 뱀 게임</title>
+  <style>
+    :root{--bg:#a7e0ff;--sea:#66c2ff;--sand:#ffd89b;--accent:#ffdd57}
+    html,body{height:100%;margin:0;font-family:Inter,Arial,Helvetica,sans-serif;background:linear-gradient(180deg,var(--bg),var(--sea));}
+    .wrap{max-width:900px;margin:20px auto;padding:16px;}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:20px;margin:0;color:#04203a}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{background:#04203a;color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    canvas{display:block;margin:14px auto;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.05),transparent);box-shadow:0 6px 20px rgba(2,6,23,0.12)}
+    .info{display:flex;gap:12px;align-items:center;margin-top:8px;color:#04203a}
+    .kbd{background:#fff9;padding:4px 8px;border-radius:6px;border:1px solid rgba(0,0,0,0.06)}
+    .footer{margin-top:12px;color:#04203a;opacity:0.9}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Shark Chase — 상어 뱀 게임</h1>
+      <div class="controls">
+        <button id="btnStart">시작</button>
+        <button id="btnPause">일시정지</button>
+        <button id="btnReset">초기화</button>
+      </div>
+    </header>
+    <canvas id="game" width="720" height="540"></canvas>
+    <div class="info">
+      <div>점수: <strong id="score">0</strong></div>
+      <div>속도: <span id="speedLabel">1</span></div>
+      <div>조작: <span class="kbd">← → ↑ ↓</span> 또는 <span class="kbd">W A S D</span></div>
+    </div>
+    <div class="footer">상어를 조종해 물고기를 먹고 길어지세요. 벽을 지나면 반대편으로 나옵니다.</div>
+  </div>
+<script>
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score');
+const speedLabel=document.getElementById('speedLabel');
+const startBtn=document.getElementById('btnStart');
+const pauseBtn=document.getElementById('btnPause');
+const resetBtn=document.getElementById('btnReset');
+
+const sharkImg=new Image();
+sharkImg.src='https://i.ibb.co/dG0Xrf0/shark.png';
+const eatSound=new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg');
+const gameOverSound=new Audio('https://actions.google.com/sounds/v1/cartoon/concussive_hit_guitar_boing.ogg');
+
+let cols=30,rows=22;
+let cellW=Math.floor(canvas.width/cols);
+let cellH=Math.floor(canvas.height/rows);
+let tickSpeed=120;
+let dir={x:1,y:0};
+let nextDir=null;
+let snake=[];
+let food=null;
+let score=0;
+let running=false;
+let loop=null;
+
+function resetGame(){
+  snake=[];
+  let startX=Math.floor(cols/3),startY=Math.floor(rows/2);
+  for(let i=0;i<5;i++) snake.push({x:startX-i,y:startY});
+  dir={x:1,y:0};
+  nextDir=null;
+  placeFood();
+  score=0;
+  scoreEl.textContent=score;
+  setSpeed(1);
+  draw();
+  clearInterval(loop);
+}
+function placeFood(){
+  while(true){
+    const x=Math.floor(Math.random()*cols);
+    const y=Math.floor(Math.random()*rows);
+    if(!snake.some(s=>s.x===x&&s.y===y)){food={x,y};break;}
+  }
+}
+function step(){
+  if(nextDir && !(nextDir.x===-dir.x && nextDir.y===-dir.y)) dir=nextDir;
+  let head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+  // wrap walls
+  if(head.x<0) head.x=cols-1;
+  if(head.x>=cols) head.x=0;
+  if(head.y<0) head.y=rows-1;
+  if(head.y>=rows) head.y=0;
+  if(snake.some(s=>s.x===head.x && s.y===head.y)){
+    gameOverSound.play();
+    return gameOver();
+  }
+  snake.unshift(head);
+  if(head.x===food.x && head.y===food.y){
+    score++;
+    scoreEl.textContent=score;
+    eatSound.play();
+    placeFood();
+    if(tickSpeed>40) tickSpeed-=2;
+    updateLoop();
+    speedLabel.textContent=(200/tickSpeed).toFixed(1);
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+function draw(){
+  const g=ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0,'#a7e0ff');g.addColorStop(1,'#66c2ff');
+  ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawFish(food.x,food.y);
+  snake.forEach((s,i)=>{
+    if(i===0){ctx.drawImage(sharkImg,s.x*cellW,s.y*cellH,cellW,cellH);} else {
+      ctx.fillStyle='#2b2f77';ctx.fillRect(s.x*cellW,s.y*cellH,cellW,cellH);
+    }
+  });
+}
+function drawFish(gx,gy){
+  const x=gx*cellW+cellW/2;
+  const y=gy*cellH+cellH/2;
+  ctx.fillStyle='orange';
+  ctx.beginPath();ctx.arc(x,y,cellW/3,0,Math.PI*2);ctx.fill();
+}
+function gameOver(){
+  running=false;clearInterval(loop);
+  ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='white';ctx.font='28px sans-serif';ctx.textAlign='center';
+  ctx.fillText('Game Over — 초기화 버튼으로 재시작',canvas.width/2,canvas.height/2);
+}
+function updateLoop(){
+  clearInterval(loop);
+  if(running) loop=setInterval(step,tickSpeed);
+}
+function togglePause(){running=!running;updateLoop();}
+function setSpeed(level){tickSpeed=140-(level-1)*24;speedLabel.textContent=(200/tickSpeed).toFixed(1);}
+
+startBtn.onclick=()=>{if(!running){running=true;updateLoop();}};
+pauseBtn.onclick=togglePause;
+resetBtn.onclick=resetGame;
+window.addEventListener('keydown',e=>{
+  if(['ArrowUp','w','W'].includes(e.key)) nextDir={x:0,y:-1};
+  if(['ArrowDown','s','S'].includes(e.key)) nextDir={x:0,y:1};
+  if(['ArrowLeft','a','A'].includes(e.key)) nextDir={x:-1,y:0};
+  if(['ArrowRight','d','D'].includes(e.key)) nextDir={x:1,y:0};
+  if(e.key===' ') togglePause();
+});
+canvas.addEventListener('touchstart',e=>{
+  const t=e.touches[0];
+  const rect=canvas.getBoundingClientRect();
+  const midX=rect.left+rect.width/2;
+  const midY=rect.top+rect.height/2;
+  if(Math.abs(t.clientX-midX)>Math.abs(t.clientY-midY)){
+    nextDir={x:t.clientX>midX?1:-1,y:0};
+  } else {
+    nextDir={x:0,y:t.clientY>midY?1:-1};
+  }
+});
+resetGame();
+</script>
+</body>
+</html>
